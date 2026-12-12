@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAK3D Build — Anatomy figures</title>
+<meta name="description" content="Interactive isometric figures built with the Anatomy skill.">
+<style>
+  :root {
+    --bg: #f7f7f4; --card: #fbfbf9; --ink: #1b1b19; --muted: #77776f; --line: #cfcfc8; --accent: #1b1b19;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121211; --card: #181817; --ink: #ecece6; --muted: #8c8c84; --line: #34342f; --accent: #ecece6; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace; }
+  header, main, footer { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+  header { padding-top: 56px; padding-bottom: 32px; border-bottom: 1px solid var(--line); }
+  .eyebrow { letter-spacing: .22em; text-transform: uppercase; font-size: 12px; color: var(--muted); }
+  h1 { font-size: clamp(28px, 4vw, 44px); font-weight: 600; letter-spacing: -.01em; margin: 10px 0 8px; }
+  header p { max-width: 62ch; color: var(--muted); margin: 0; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 22px; padding-top: 32px; padding-bottom: 48px; }
+  .card { background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; transition: border-color .2s, transform .2s; }
+  .card:hover { border-color: var(--ink); transform: translateY(-2px); }
+  .card > a.thumb { display: block; aspect-ratio: 4 / 3; overflow: hidden; border-bottom: 1px solid var(--line); background: #fbfbf9; }
+  .card img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: .04em; text-transform: uppercase; }
+  .kind { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .card p { margin: 0; color: var(--muted); font-size: 13.5px; flex: 1; }
+  .links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .links a { font-size: 12px; color: var(--ink); text-decoration: none; border: 1px solid var(--line); padding: 3px 9px; }
+  .links a:hover { border-color: var(--ink); }
+  footer { border-top: 1px solid var(--line); padding-top: 18px; padding-bottom: 40px; color: var(--muted); font-size: 12.5px; }
+  footer a { color: var(--ink); }
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">CAK3D · Build</div>
+  <h1>Ideas, built as machines.</h1>
+  <p>Interactive isometric figures made with the Anatomy skill. Each one explains a concept by turning it into a real, working object. Open a figure, then hover, drag or type to work it.</p>
+</header>
+<main id="grid"></main>
+<footer>
+  Figures from the <a href="https://github.com/real-CAK3D/anatomy">real-CAK3D/anatomy</a> fork of
+  <a href="https://github.com/wheresryan22/anatomy">wheresryan22/anatomy</a> (MIT).
+</footer>
+<script>
+  const figs = [
+    { id: "dial-indicator", title: "Dial Indicator", kind: "SVG", text: "A dial gauge on a stand over a carriage of gauge blocks. Hover to slide the carriage; the needle reads each block." },
+    { id: "push-button", title: "Push Button", kind: "SVG", text: "A momentary switch in a circuit. Press it to close the contacts and watch the current flow.", pdf: true },
+    { id: "desk-computer", title: "Desk Computer", kind: "SVG", text: "A 1984-style desk computer. Type on the keyboard; the line appears on a CRT drawn in the plane of the case." },
+    { id: "arcade-cabinet", title: "Arcade Cabinet", kind: "SVG", text: "Side panel off. Drop a quarter down the chute, trip the coin switch and warm up the CRT into attract mode.", pdf: true },
+    { id: "raptor-engine", title: "Raptor Engine", kind: "SVG + WebGL", text: "A rocket engine in a test stand. Hover to explode it into 11 assemblies; a WebGL plume fires beneath.", pdf: true },
+    { id: "ripple-tank", title: "Ripple Tank", kind: "SVG + WebGL", text: "Two dippers make interfering waves; lamp light throws caustics onto the paper below." },
+    { id: "turning-dial", title: "Turning Dial", kind: "3D · beta", text: "A combination dial that turns in true 3D, with a small robot hand working it." },
+  ];
+  const grid = document.getElementById("grid");
+  for (const f of figs) {
+    const base = `examples/${f.id}/${f.id}`;
+    const pdfs = f.pdf ? ["poster", "drawing", "detailed"].map(k => `<a href="${base}-${k}-a4.pdf">${k} PDF</a>`).join("") : "";
+    grid.insertAdjacentHTML("beforeend", `
+      <article class="card">
+        <a class="thumb" href="${base}-light.html"><img src="gallery/${f.id}.png" alt="${f.title} figure" loading="lazy"></a>
+        <div class="body">
+          <div class="row"><h2>${f.title}</h2><span class="kind">${f.kind}</span></div>
+          <p>${f.text}</p>
+          <div class="links"><a href="${base}-light.html">Light</a><a href="${base}.html">Dark</a>${pdfs}</div>
+        </div>
+      </article>`);
+  }
+</script>
+</body>
+</html>
