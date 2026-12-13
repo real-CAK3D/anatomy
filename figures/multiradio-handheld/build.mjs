@@ -12,6 +12,8 @@ import { MODEL, UNITS, readoutOf } from "./model.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const theme = process.argv.includes("--light") ? "light" : "dark";
+// --view=boards: the two wall boards out on the bench; --view=power: the power strip, USB-C input and fan
+const VIEW = (process.argv.find((a) => a.startsWith("--view=")) || "--view=full").slice(7);
 const WIDTH = 620;
 const HEIGHT = 500;
 
@@ -59,7 +61,17 @@ const ROWS = { top: 26, low: 11 };
 
 const TILT = { top: 24, low: 56 };
 const tipOf = (row, len) => [-WALL - (row === "top" ? 9 : 22) - 4 - len * Math.sin((TILT[row] * Math.PI) / 180), 0, ROWS[row] + len * Math.cos((TILT[row] * Math.PI) / 180)];
-const P = k.fitProjection(
+const B_SHIFT = [0, -34, 40]; // boards view: board B sits behind and above board A
+const FAN_OUT = 26; // power view: the fan pulled out of the end wall along +x
+const FAN_UP = 16; // and lifted clear of the USB-C socket
+const boardBox = { x: 8, y: 12, w: 72, d: 14, r: 0 };
+const P = VIEW === "boards" ? k.fitProjection(
+  [...k.boxCorners(boardBox, 0, 42), ...k.boxCorners({ ...boardBox, y: boardBox.y + B_SHIFT[1] }, B_SHIFT[2], B_SHIFT[2] + 34)],
+  WIDTH, HEIGHT, { pad: 30, azimuth: 70, elevation: 24 },
+) : VIEW === "power" ? k.fitProjection(
+  [...k.boxCorners(OUT, -FLOOR, 16), ...k.boxCorners({ x: 78 + FAN_OUT, y: 16, w: 10, d: 26, r: 0 }, 10 + FAN_UP, 40 + FAN_UP)],
+  WIDTH, HEIGHT, { pad: 30, azimuth: 52, elevation: 36 },
+) : k.fitProjection(
   [
     ...k.boxCorners(OUT, -FLOOR, RIM),
     ...k.boxCorners(OUT, LID_Z + LID_LIFT, LID_Z + LID_LIFT + LID_H + 2),
@@ -220,7 +232,7 @@ function nearEndWall() {
     mouth.push([X + 1.6, yy, 6.05 + r * s]);
   }
   out.push(L(poly(mouth, true), { tone: "hi" }));
-  out.push(L(seg([X + 1.6, 26.6, 6.05], [X + 1.6, 31.4, 6.05]), { tone: "mid" }));
+  out.push(L(faceRect("x", X + 1.6, 26.4, 31.6, 5.7, 6.4), { tone: "mid" }));
   return out.join("");
 }
 
@@ -316,61 +328,78 @@ function farBoard() {
   return { svg: out.join(""), c5Ufl: c5.ufl, smaTop: [ccx + 22, cy0 + 0.6, BOARD_TOP + 9], gpsPad: [c5x + XIAO_W - 0.9, y1 + XIAO_T, pinZ(2)] };
 }
 
-function nearBoard() {
-  // board B: C5 #1, C5 #2 and the Meshtastic S3 + Wio-SX1262, components facing the centre.
-  // Its back (+y face) shows the solder side and the hidden channel harness.
+function nearBoard({ y0 = NEAR_Y, dir = -1 } = {}) {
+  // board B: C5 #1, C5 #2 and the Meshtastic S3 + Wio-SX1262. In the box its parts face the centre (dir -1)
+  // and its back shows the solder side and the hidden channel harness; on the bench they face the viewer (dir +1).
   const out = [];
-  const y0 = NEAR_Y;
-  const y1 = NEAR_Y + BOARD_T;
+  const y1 = y0 + BOARD_T;
+  const face = dir < 0 ? y0 : y1;
+  const back = dir < 0 ? y1 : y0;
   const xs = { c5a: 12.5, c5b: 33.5, mesh: 55 };
   const fronts = {};
-  // components on the far side of the board first (they sit behind it from here)
+  const parts = [];
   for (const [unit, x] of Object.entries(xs)) {
-    const part = xiao(x, y0, -1, { unit });
+    const part = xiao(x, face, dir, { unit });
     fronts[unit] = part;
     let extra = "";
     if (unit === "mesh") {
-      // Wio-SX1262 stacked 6 mm in front on its headers, 18 x 22
-      const wy1 = y0 - XIAO_T - 6;
-      const wy0 = wy1 - 1.2;
-      extra += S(box(x - 0.1, x + 18, wy0, wy1, BOARD_TOP - 22, BOARD_TOP - 1, 2, 0.3), { tone: "mid" });
-      extra += S(box(x + 3, x + 15, wy0 - 1.8, wy0, BOARD_TOP - 15, BOARD_TOP - 4, 2, 0.3), { tone: "hi", crease: "lo" });
-      fronts.wioUfl = [x + 15.5, wy0 - 1.2, BOARD_TOP - 18];
-      extra += S(G.disc(0, 1.2, 1.25, G.frameAlong([x + 15.5, wy0, BOARD_TOP - 18], [0, -1, 0]), P), { tone: "hi" });
-      // header pins between the two boards, visible at the side
+      // Wio-SX1262 stacked 6 mm off the S3 on its headers, 18 x 22
+      const wNear = face + dir * (XIAO_T + 6);
+      const wFar = wNear + dir * 1.2;
+      const wLo = Math.min(wNear, wFar), wHi = Math.max(wNear, wFar);
       const pins = [];
-      for (let i = 0; i < 7; i++) pins.push(seg([x + 0.9, y0 - XIAO_T, BOARD_TOP - 2.8 - i * 2.54], [x + 0.9, wy1, BOARD_TOP - 2.8 - i * 2.54]));
-      extra = L(pins.join(""), { tone: "lo" }) + extra;
+      for (let i = 0; i < 7; i++) for (const px of [x + 0.9, x + XIAO_W - 0.9]) pins.push(seg([px, face + dir * XIAO_T, BOARD_TOP - 2.8 - i * 2.54], [px, wNear, BOARD_TOP - 2.8 - i * 2.54]));
+      extra += L(pins.join(""), { tone: "lo" });
+      extra += S(box(x - 0.1, x + 18, wLo, wHi, BOARD_TOP - 22, BOARD_TOP - 1, 2, 0.3), { tone: "mid" });
+      const c0 = dir < 0 ? wFar - 1.8 : wFar;
+      extra += S(box(x + 3, x + 15, c0, c0 + 1.8, BOARD_TOP - 15, BOARD_TOP - 4, 2, 0.3), { tone: "hi", crease: "lo" });
+      fronts.wioUfl = [x + 15.5, wFar + dir * 1.2, BOARD_TOP - 18];
+      extra += S(G.disc(0, 1.2, 1.25, G.frameAlong([x + 15.5, wFar, BOARD_TOP - 18], [0, dir, 0]), P), { tone: "hi" });
     }
-    out.push(`<g data-unit="${unit}">${part.svg}${extra}</g>`);
+    parts.push(`<g data-unit="${unit}">${part.svg}${extra}</g>`);
   }
+  if (dir < 0) out.push(parts.join(""));
   // risers and the board
   out.push(S(box(BOARD_X - 0.6, BOARD_X + 4, y0 - 0.2, y1 + 0.2, 0, BOARD_Z, 2), { tone: "lo" }));
   out.push(S(box(BOARD_X + BOARD_W - 4, BOARD_X + BOARD_W + 0.6, y0 - 0.2, y1 + 0.2, 0, BOARD_Z, 2), { tone: "lo" }));
   out.push(S(box(BOARD_X, BOARD_X + BOARD_W, y0, y1, BOARD_Z, BOARD_TOP, 2, 0.3), { tone: "mid" }));
-  out.push(D(holesOnFace(y1, BOARD_X, BOARD_X + BOARD_W, BOARD_Z, BOARD_TOP), { size: 0.38, tone: "faint" }));
-  // solder fillets of every castellated pad, seen through the board
-  const joints = [];
-  for (const x of Object.values(xs))
-    for (let i = 0; i < 7; i++) {
-      const z = BOARD_TOP - 2.8 - i * 2.54;
-      joints.push(at([x + 0.9, y1, z]), at([x + XIAO_W - 0.9, y1, z]));
-    }
-  out.push(D(joints, { size: 0.75, tone: "hi" }));
-  // the hidden channel harness: from each board's 5V and GND pads down the back to the bottom edge
-  const harness = [];
   const feeds = {};
-  Object.entries(xs).forEach(([unit, x], index) => {
-    const pad5 = [x + 0.9, y1, BOARD_TOP - 2.8];
-    const padG = [x + 0.9, y1, BOARD_TOP - 2.8 - 2.54];
-    const lane = 4 + index * 1.4;
-    const exitX = x + 6 + index * 0.0;
-    const p5 = [pad5, [x - 1.6, y1, pad5[2]], [x - 1.6, y1, BOARD_Z + lane], [exitX, y1, BOARD_Z + lane], [exitX, y1, BOARD_Z]];
-    const pG = [padG, [x - 0.4, y1, padG[2]], [x - 0.4, y1, BOARD_Z + lane - 0.7], [exitX + 1.4, y1, BOARD_Z + lane - 0.7], [exitX + 1.4, y1, BOARD_Z]];
-    harness.push(`<g data-unit="${unit}">${L(poly(p5), { tone: "mid", className: "mr-feed" })}${L(poly(pG), { tone: "lo" })}</g>`);
-    feeds[unit] = [exitX, y1, BOARD_Z];
-  });
-  out.push(harness.join(""));
+  if (dir < 0) {
+    out.push(D(holesOnFace(back, BOARD_X, BOARD_X + BOARD_W, BOARD_Z, BOARD_TOP), { size: 0.38, tone: "faint" }));
+    // solder fillets of every castellated pad, seen through the board
+    const joints = [];
+    for (const x of Object.values(xs))
+      for (let i = 0; i < 7; i++) {
+        const z = BOARD_TOP - 2.8 - i * 2.54;
+        joints.push(at([x + 0.9, back, z]), at([x + XIAO_W - 0.9, back, z]));
+      }
+    out.push(D(joints, { size: 0.75, tone: "hi" }));
+    // the hidden channel harness: from each board's 5V and GND pads down the back to the bottom edge
+    const harness = [];
+    Object.entries(xs).forEach(([unit, x], index) => {
+      const pad5 = [x + 0.9, back, BOARD_TOP - 2.8];
+      const padG = [x + 0.9, back, BOARD_TOP - 2.8 - 2.54];
+      const lane = 4 + index * 1.4;
+      const exitX = x + 6;
+      const p5 = [pad5, [x - 1.6, back, pad5[2]], [x - 1.6, back, BOARD_Z + lane], [exitX, back, BOARD_Z + lane], [exitX, back, BOARD_Z]];
+      const pG = [padG, [x - 0.4, back, padG[2]], [x - 0.4, back, BOARD_Z + lane - 0.7], [exitX + 1.4, back, BOARD_Z + lane - 0.7], [exitX + 1.4, back, BOARD_Z]];
+      harness.push(`<g data-unit="${unit}">${L(poly(p5), { tone: "mid", className: "mr-feed" })}${L(poly(pG), { tone: "lo" })}</g>`);
+      feeds[unit] = [exitX, back, BOARD_Z];
+    });
+    out.push(harness.join(""));
+  } else {
+    const covered = (hx, z) => Object.values(xs).some((x) => hx > x - 0.6 && hx < x + XIAO_W + 0.6 && z > XIAO_Z - 0.6);
+    out.push(D(holesOnFace(face, BOARD_X, BOARD_X + BOARD_W, BOARD_Z, BOARD_TOP, covered), { size: 0.42, tone: "lo" }));
+    // 5 V and GND jumpers from each XIAO's top-left pads down the face to the bottom edge
+    const jump = [];
+    Object.entries(xs).forEach(([unit, x], index) => {
+      const p5 = [[x + 0.9, face + XIAO_T, BOARD_TOP - 2.8], [x - 1.6, face + 0.05, BOARD_TOP - 2.8], [x - 1.6, face + 0.05, BOARD_Z]];
+      const pG = [[x + 0.9, face + XIAO_T, BOARD_TOP - 5.34], [x - 0.6, face + 0.05, BOARD_TOP - 5.34], [x - 0.6, face + 0.05, XIAO_Z - 1.5], [x + 5, face + 0.05, XIAO_Z - 1.5], [x + 5, face + 0.05, BOARD_Z]];
+      jump.push(`<g data-unit="${unit}">${L(poly(p5), { tone: "mid", className: "mr-feed" })}${L(poly(pG), { tone: "lo" })}${D([at(p5[0]), at(pG[0])], { size: 0.6, tone: "mid" })}</g>`);
+    });
+    out.push(jump.join(""));
+    out.push(parts.join(""));
+  }
   return { svg: out.join(""), fronts, feeds };
 }
 
@@ -398,7 +427,8 @@ function strip() {
   // 1000 uF / 10 V can across the rails, sleeve seam and vent cross
   const cap = [62, 28];
   out.push(S(k.cylinder(cap[0], cap[1], 4, STRIP_TOP, 12, P, 32, 0.4), { tone: "hi", crease: "lo", inner: L(k.sideArc(cap[0], cap[1], 4, STRIP_TOP + 1.2, P, 20), { tone: "lo" }) }));
-  out.push(L(k.lineOnTop([cap[0] - 3.6, cap[1]], [cap[0] + 3.6, cap[1]], STRIP_TOP + 12, P) + k.lineOnTop([cap[0], cap[1] - 3.6], [cap[0], cap[1] + 3.6], STRIP_TOP + 12, P), { tone: "lo" }));
+  // scored vent cross on the can top, ending on its pressed ring
+  out.push(L(k.ring(cap[0], cap[1], 2.8, STRIP_TOP + 12, P, 28) + k.lineOnTop([cap[0] - 2.8, cap[1]], [cap[0] + 2.8, cap[1]], STRIP_TOP + 12, P) + k.lineOnTop([cap[0], cap[1] - 2.8], [cap[0], cap[1] + 2.8], STRIP_TOP + 12, P), { tone: "lo" }));
   // negative stripe on the sleeve, facing the GND rail side
   // 3 A polyfuse standing between the input and the rail
   const fx = 70.5;
@@ -529,7 +559,88 @@ const cablesIn = (filter) => CABLES.filter(filter).map(cableSvg).join("");
 // ---------- assemble, back to front ----------
 const antennasSvg = [...ANTENNAS].sort((a, b) => (a.row === b.row ? depth([-20, a.y, 0]) - depth([-20, b.y, 0]) : a.row === "low" ? -1 : 1)).map(antenna).join("");
 
-const body = [
+// ---------- detail views ----------
+function powerWall() {
+  // the USB-C end wall cut low, so the fan's opening is open; the panel socket stays in it
+  const out = [];
+  const X = 88 + WALL;
+  const TOP = 13.5;
+  out.push(S(box(88, X, 0, 58 + WALL, 0, TOP, 2, 0.4), { tone: "mid", crease: "lo" }));
+  out.push(L(seg([88 + WALL / 2, 0, TOP], [88 + WALL / 2, 58 + WALL, TOP]), { tone: "faint" }));
+  out.push(`<g data-unit="power">${S(box(X, X + 1.6, 21.1, 36.9, 1.4, 10.7, 3), { tone: "lo" })}</g>`);
+  const mouth = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = (i / 24) * Math.PI * 2;
+    const c = Math.cos(t);
+    const r = 1.6;
+    mouth.push([X + 1.6, 29 + (Math.abs(c) > 1e-9 ? Math.sign(c) * 2.7 : 0) + r * c, 6.05 + r * Math.sin(t)]);
+  }
+  out.push(L(poly(mouth, true), { tone: "hi" }));
+  out.push(L(faceRect("x", X + 1.6, 26.4, 31.6, 5.7, 6.4), { tone: "mid" }));
+  return out.join("");
+}
+
+const x0Fan = () => 78 + FAN_OUT + 3;
+function fanOut() {
+  // the 25 mm fan pulled out of its opening, outer (exhaust) face toward the viewer
+  const x0 = 78 + FAN_OUT;
+  const fx = x0 + 10;
+  const zc = 23.5 + FAN_UP;
+  const C = [fx, 29, zc];
+  const out = [];
+  out.push(`<path class="iso-halo" d="${k.haloOf({ x: x0, y: 16.5, w: 10, d: 25, r: 1 }, 10 + FAN_UP, 2, P)}"/>`);
+  out.push(S(box(x0, fx, 16.5, 41.5, 11 + FAN_UP, 36 + FAN_UP, 2, 0.5), { tone: "mid" }));
+  const blades = [];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const pts = [];
+    for (let t = 0; t <= 6; t++) {
+      const r = 4.2 + (7.4 * t) / 6;
+      const b = a + t * 0.09;
+      pts.push([fx, 29 + Math.cos(b) * r, zc + Math.sin(b) * r]);
+    }
+    blades.push(poly(pts));
+  }
+  out.push(L(k.sideRing(C, 11.6, "x", P, 48), { tone: "lo" }), L(blades.join(""), { tone: "mid", className: "mr-blades" }), L(k.sideRing(C, 4.2, "x", P, 24), { tone: "hi" }));
+  // corner mounting holes and the four struts that hold the motor hub
+  out.push(L([[11, 11], [11, -11], [-11, 11], [-11, -11]].map(([u, v]) => k.sideRing([fx, 29 + u, zc + v], 1.2, "x", P, 12)).join(""), { tone: "lo" }));
+  out.push(D([at(C)], { size: 0.8, tone: "hi" }));
+  return { svg: out.join(""), tap: [x0 + 3, 39, 36 + FAN_UP] };
+}
+
+const BOARD_UNITS = ["c5a", "c5b", "mesh", "c5c", "sub"];
+const POWER_UNITS = ["c5a", "c5b", "mesh", "c5c", "sense", "power"];
+const viewUnits = VIEW === "boards" ? UNITS.filter((u) => BOARD_UNITS.includes(u.id)) : VIEW === "power" ? UNITS.filter((u) => POWER_UNITS.includes(u.id)) : UNITS;
+
+function boardsBody() {
+  const nb2 = nearBoard({ y0: FAR_Y, dir: 1 });
+  const haloA = `<path class="iso-halo" d="${k.haloOf({ x: BOARD_X - 1, y: FAR_Y - 1, w: BOARD_W + 2, d: BOARD_T + 6, r: 1 }, 0, 2, P)}"/>`;
+  return [
+    `<g transform="${k.translateAlong(P, B_SHIFT)}">${haloA}${nb2.svg}</g>`,
+    haloA,
+    fb.svg,
+  ];
+}
+
+function powerBody() {
+  const fo = fanOut();
+  const fanLead = { id: "fan", unit: "power", kind: "sig", from: [STRIP.x + STRIP.w - 3, 33.5, STRIP_TOP + 0.3], to: fo.tap, via: [[74, 37, 8], [80, 39, 38], [x0Fan(), 39, 38 + FAN_UP + 6]] };
+  return [
+    floor(),
+    farWalls(),
+    bossAt(BOSS[0], RIM),
+    bossAt(BOSS[1], RIM),
+    st.svg,
+    cablesIn((c) => c.id === "vin" || c.id === "gin"),
+    `<g data-slot="near-wall">${bossAt(BOSS[2], CUT)}${nearWalls()}${bossAt(BOSS[3], CUT)}</g>`,
+    S(box(79, 88, 24.5, 33.5, 1.6, 10.5, 2, 0.3), { tone: "lo" }),
+    powerWall(),
+    `<g data-unit="power">${fo.svg}</g>`,
+    cableSvg(fanLead),
+  ];
+}
+
+const body = VIEW === "boards" ? boardsBody() : VIEW === "power" ? powerBody() : [
   antennasSvg,
   floor(),
   farWalls(),
@@ -551,8 +662,11 @@ const body = [
 const svg = k.figureSvg({
   width: WIDTH,
   height: HEIGHT,
-  label:
-    "A multi-radio handheld in a black IP67 junction box, its near wall cut away. Two perfboards stand against the long walls: the far one carries an ESP32-C5 wired to a CC1101 sub-GHz module, the near one two more ESP32-C5s and an ESP32-S3 with a LoRa board stacked on it. A power strip on the floor takes 5 V from a USB-C socket through a polyfuse and a capacitor and feeds each board through its own Schottky diode. A fan exhausts through the USB-C end wall, a clear lid carries the GPS patch and the S3 Sense camera, and six antennas stand on bulkheads in the far end wall.",
+  label: VIEW === "boards"
+    ? "The two wall boards of the multi-radio handheld out of the box, parts facing forward. In front, board A: an ESP32-C5 wired over SPI to a blue CC1101 433 MHz module with an SMA jack. Behind and above, board B: two ESP32-C5s and an ESP32-S3 with a Wio-SX1262 LoRa board stacked on its headers. Every XIAO sits at the top edge with its USB-C port up."
+    : VIEW === "power"
+    ? "The power side of the multi-radio handheld with the boards and lid removed: a USB-C panel socket in the cut end wall feeds a perfboard strip with a 3 A polyfuse, a 1000 µF capacitor, a 5 V rail and one Schottky diode per board. The 25 mm fan is pulled out of its opening, its lead running from the rail."
+    : "A multi-radio handheld in a black IP67 junction box, its near wall cut away. Two perfboards stand against the long walls: the far one carries an ESP32-C5 wired to a CC1101 sub-GHz module, the near one two more ESP32-C5s and an ESP32-S3 with a LoRa board stacked on it. A power strip on the floor takes 5 V from a USB-C socket through a polyfuse and a capacitor and feeds each board through its own Schottky diode. A fan exhausts through the USB-C end wall, a clear lid carries the GPS patch and the S3 Sense camera, and six antennas stand on bulkheads in the far end wall.",
   body,
 });
 
@@ -580,7 +694,7 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.mr-rail,.mr [data-on] .mr-feed,.mr .mr-cable[data-on] .mr-c-feed{animation:none}}
 `;
 
-const unitButtons = UNITS.map((u, i) => `<button type="button" data-pick="${u.id}" aria-pressed="false">${String(i + 1).padStart(2, "0")} ${u.name}</button>`).join("");
+const unitButtons = viewUnits.map((u, i) => `<button type="button" data-pick="${u.id}" aria-pressed="false">${String(i + 1).padStart(2, "0")} ${u.name}</button>`).join("");
 
 const live = `
 const P = ${JSON.stringify(P)};
@@ -679,7 +793,81 @@ light(null);
 place();
 `;
 
-const plate = k.plateHtml({
+// detail views: no explode, just picking, the tour and the readout
+const liveView = `
+const MODEL = ${JSON.stringify(MODEL)};
+const UNITS = ${JSON.stringify(viewUnits)};
+const readoutOf = ${readoutOf.toString()};
+const stage = document.querySelector(".mr-stage");
+const svg = stage.querySelector("svg");
+const readout = document.querySelector("[data-readout]");
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const buttons = [...document.querySelectorAll("[data-pick]")];
+let selected = null, touring = !still.matches, timer = 0, idle = 0, step = -1, visible = false;
+function light(id) {
+  svg.querySelectorAll("[data-on]").forEach((n) => n.removeAttribute("data-on"));
+  const unit = UNITS.find((u) => u.id === id);
+  if (unit) for (const tag of unit.lights) svg.querySelectorAll('[data-unit="' + tag + '"]').forEach((n) => n.setAttribute("data-on", ""));
+  buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pick === id)));
+  const text = readoutOf(MODEL, id);
+  if (readout.textContent !== text) readout.textContent = text;
+  stage.setAttribute("aria-valuetext", text);
+}
+function tour() {
+  clearTimeout(timer);
+  if (!touring || !visible) return;
+  step = (step + 1) % (UNITS.length + 1);
+  selected = step < UNITS.length ? UNITS[step].id : null;
+  light(selected);
+  timer = setTimeout(tour, 2600);
+}
+const takeOver = () => { touring = false; clearTimeout(timer); clearTimeout(idle); idle = setTimeout(() => { if (!still.matches) { touring = true; tour(); } }, 6000); };
+function pick(id) { takeOver(); selected = selected === id ? null : id; light(selected); }
+stage.addEventListener("click", (event) => { const hit = event.target.closest("[data-unit]"); if (!hit) return; const unit = UNITS.find((u) => u.lights.includes(hit.dataset.unit)); if (unit) pick(unit.id); });
+buttons.forEach((b) => b.addEventListener("click", () => pick(b.dataset.pick)));
+stage.addEventListener("keydown", (event) => {
+  const i = UNITS.findIndex((u) => u.id === selected);
+  if (event.key === "ArrowRight" || event.key === "ArrowDown") { event.preventDefault(); pick(UNITS[(i + 1) % UNITS.length].id); }
+  else if (event.key === "ArrowLeft" || event.key === "ArrowUp") { event.preventDefault(); pick(UNITS[(i - 1 + UNITS.length) % UNITS.length].id); }
+  else if (event.key === "Escape") { takeOver(); selected = null; light(null); }
+});
+new IntersectionObserver((entries) => { const was = visible; visible = entries[entries.length - 1].isIntersecting; if (visible && !was) tour(); if (!visible) clearTimeout(timer); }, { rootMargin: "120px 0px" }).observe(stage);
+light(null);
+`;
+
+const VIEWS = {
+  boards: {
+    fig: "Fig 2",
+    title: "Wall boards",
+    keys: [
+      { mark: "lit", label: "The radio you picked, with its 5 V and ground jumpers" },
+      { mark: "raised", label: "Board B (C5 #1, C5 #2, Meshtastic S3 + Wio-SX1262), lifted behind board A" },
+    ],
+    caption:
+      "Both 30 × 70 mm boards with their parts facing you; in the box they stand against the long walls, board B turned to face board A. Every XIAO is soldered flat at the top edge so its USB-C port is reachable at the rim for reflashing. C5 #3 drives the CC1101 over SPI (D8 SCK, D9 MISO, D10 MOSI) plus 3V3 and ground; the Wio-SX1262 rides 6 mm off the S3 on its headers. The readout's currents are typical datasheet figures, not measurements.",
+  },
+  power: {
+    fig: "Fig 3",
+    title: "Power and fan",
+    keys: [
+      { mark: "lit", label: "The board you picked: its diode and feed, or the input and fan" },
+      { mark: "dashed", label: "5 V rail, flowing from the USB-C socket" },
+    ],
+    caption:
+      "The USB-C panel socket is power-only (2 wires). Its 5 V runs through a 3 A polyfuse onto the rail, with a 1000 µF capacitor across it to ride out Wi-Fi transmit bursts. Each board takes the rail through its own 1N5817, losing about 0.3–0.4 V, so a laptop plugged into one XIAO for reflashing can't back-feed the rest. The fan runs straight off the rail and exhausts through the end wall. The readout's currents are typical datasheet figures, not measurements.",
+  },
+};
+const view = VIEWS[VIEW];
+
+const plate = view ? k.plateHtml({
+  fig: view.fig,
+  title: view.title,
+  hint: "Click a part · arrow keys",
+  readout: readoutOf(MODEL, null),
+  keys: view.keys,
+  caption: view.caption,
+  body: `<div class="mr-stage" tabindex="0" role="group" aria-label="${view.title}: arrow keys pick a radio">${svg}</div><div class="mr-units" role="group" aria-label="Radios">${unitButtons}</div>`,
+}) : k.plateHtml({
   fig: "Fig 1",
   title: "Multi-radio handheld",
   hint: "Hover to open · click a radio",
@@ -694,6 +882,6 @@ const plate = k.plateHtml({
   body: `<div class="mr-stage" tabindex="0" role="group" aria-label="Multi-radio handheld: arrow keys pick a radio, Space opens the box">${svg}</div><div class="mr-units" role="group" aria-label="Radios">${unitButtons}</div>`,
 });
 
-const name = theme === "light" ? "multiradio-handheld-light.html" : "multiradio-handheld.html";
-writeFileSync(join(HERE, name), k.pageHtml({ title: "Multi-radio handheld", theme, body: `<style>${CSS}</style><div class="mr">${plate}</div>`, script: kitScript() + live, width: 700 }));
+const name = `multiradio-handheld${view ? "-" + VIEW : ""}${theme === "light" ? "-light" : ""}.html`;
+writeFileSync(join(HERE, name), k.pageHtml({ title: view ? `Multi-radio handheld · ${view.title}` : "Multi-radio handheld", theme, body: `<style>${CSS}</style><div class="mr">${plate}</div>`, script: kitScript() + (view ? liveView : live), width: 700 }));
 console.log("wrote", name);
