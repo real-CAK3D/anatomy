@@ -36,12 +36,12 @@ const LID_H = 14.5; // 12 clear inside + 2.5 top
 const LID_LIFT = 74;
 const NEAR_MOVE = [0, 14, 44];
 
-// wall boards: 30 x 70 perfboards standing on 1 mm risers, glued across the boss faces
+// wall boards: 30 x 70 perfboards standing on 5 mm risers, tops level with the rim, glued across the boss faces
 const BOARD_X = 9;
 const BOARD_W = 70;
 const BOARD_T = 1.6;
-const BOARD_Z = 1;
-const BOARD_TOP = 31;
+const BOARD_Z = 5;
+const BOARD_TOP = 35;
 const FAR_Y = 12.5; // board A, components face +y (toward the viewer)
 const NEAR_Y = 58 - 12.5 - BOARD_T; // board B, components face -y (toward the centre)
 
@@ -51,7 +51,9 @@ const XIAO_T = 1.2;
 const XIAO_Z = BOARD_TOP - XIAO_H; // top edge flush with the board top
 
 // power strip on the floor
-const STRIP = { x: 9, y: 19, w: 66, d: 20, r: 1 };
+const STRIP = { x: 3, y: 19, w: 70, d: 20, r: 1 };
+const colX = (n) => STRIP.x + STRIP.w - 4.5 - (n - 1) * 2.54;
+const rowY = (r) => 29 + 6.35 - (r - 1) * 2.54;
 const STRIP_Z = 4;
 const STRIP_TOP = STRIP_Z + 1.6;
 
@@ -66,7 +68,7 @@ const FAN_OUT = 26; // power view: the fan pulled out of the end wall along +x
 const FAN_UP = 16; // and lifted clear of the USB-C socket
 const boardBox = { x: 8, y: 12, w: 72, d: 14, r: 0 };
 const P = VIEW === "boards" ? k.fitProjection(
-  [...k.boxCorners(boardBox, 0, 42), ...k.boxCorners({ ...boardBox, y: boardBox.y + B_SHIFT[1] }, B_SHIFT[2], B_SHIFT[2] + 34)],
+  [...k.boxCorners(boardBox, 0, 46), ...k.boxCorners({ ...boardBox, y: boardBox.y + B_SHIFT[1] }, B_SHIFT[2], B_SHIFT[2] + 38)],
   WIDTH, HEIGHT, { pad: 30, azimuth: 70, elevation: 24 },
 ) : VIEW === "power" ? k.fitProjection(
   [...k.boxCorners(OUT, -FLOOR, 16), ...k.boxCorners({ x: 78 + FAN_OUT, y: 16, w: 10, d: 26, r: 0 }, 10 + FAN_UP, 40 + FAN_UP)],
@@ -108,9 +110,9 @@ const ANTENNAS = [
   { unit: "c5c", row: "low", y: COLS[0], kind: "paddle", tilt: TILT.low },
   { unit: "sub", row: "low", y: COLS[1], kind: "stub", tilt: 90 },
   { unit: "sense", row: "low", y: COLS[2], kind: "paddle", tilt: TILT.low },
-  { unit: "c5a", row: "top", y: COLS[0], kind: "paddle", tilt: TILT.top },
+  { unit: "c5a", row: "top", y: COLS[2], kind: "paddle", tilt: TILT.top },
   { unit: "mesh", row: "top", y: COLS[1], kind: "whip", tilt: TILT.top },
-  { unit: "c5b", row: "top", y: COLS[2], kind: "paddle", tilt: TILT.top },
+  { unit: "c5b", row: "top", y: COLS[0], kind: "paddle", tilt: TILT.top },
 ];
 
 function antenna(a) {
@@ -269,7 +271,7 @@ function xiao(x, yFace, dir, { label = "c5", unit } = {}) {
     out.push(S(box(bx, bx + 2.4, by0, by0 + 1.1, XIAO_Z + 0.6, XIAO_Z + 1.9, 2), { tone: "lo" }));
   }
   // U.FL connector near the top corner
-  const ux = x + XIAO_W - 3.2;
+  const ux = dir > 0 ? x + XIAO_W - 3.2 : x + 3.2;
   const uz = BOARD_TOP - 5;
   const uy = dir > 0 ? y1 : y0;
   out.push(S(G.disc(0, 1.2, 1.25, G.frameAlong([ux, uy, uz], [0, dir, 0]), P), { tone: "hi" }));
@@ -325,7 +327,7 @@ function farBoard() {
   cc.push(S(G.disc(0, 2.4, 3.2, smaF, P), { tone: "hi" }));
   cc.push(S(G.disc(2.4, 9, 2.7, smaF, P), { tone: "hi", inner: L([4, 5.2, 6.4, 7.6].map((s) => G.arcOf(smaF, s, 2.7, P)).join(""), { tone: "lo" }) }));
   out.push(`<g data-unit="sub">${cc.join("")}</g>`);
-  return { svg: out.join(""), c5Ufl: c5.ufl, smaTop: [ccx + 22, cy0 + 0.6, BOARD_TOP + 9], gpsPad: [c5x + XIAO_W - 0.9, y1 + XIAO_T, pinZ(2)] };
+  return { svg: out.join(""), c5Ufl: c5.ufl, smaTop: [ccx + 22, cy0 + 0.6, BOARD_TOP + 9], feed: [c5x + XIAO_W + 1, y1, BOARD_Z] };
 }
 
 function nearBoard({ y0 = NEAR_Y, dir = -1 } = {}) {
@@ -335,7 +337,13 @@ function nearBoard({ y0 = NEAR_Y, dir = -1 } = {}) {
   const y1 = y0 + BOARD_T;
   const face = dir < 0 ? y0 : y1;
   const back = dir < 0 ? y1 : y0;
-  const xs = { c5a: 12.5, c5b: 33.5, mesh: 55 };
+  // the same board turned round: seen from its front the order is Meshtastic, C5 #2, C5 #1, and each
+  // module's 5V, GND, 3V3 ... D7 column is on its right (low x in the box, high x on the bench)
+  const inBox = { c5a: 12.5, c5b: 33.5, mesh: 55 };
+  const xs = dir < 0 ? inBox : Object.fromEntries(Object.entries(inBox).reverse().map(([unit, x]) => [unit, 88 - x - XIAO_W]));
+  const powerX = (x) => (dir < 0 ? x + 0.9 : x + XIAO_W - 0.9);
+  const dataX = (x) => (dir < 0 ? x + XIAO_W - 0.9 : x + 0.9);
+  const D7Z = BOARD_TOP - 2.8 - 6 * 2.54;
   const fronts = {};
   const parts = [];
   for (const [unit, x] of Object.entries(xs)) {
@@ -353,8 +361,9 @@ function nearBoard({ y0 = NEAR_Y, dir = -1 } = {}) {
       extra += S(box(x - 0.1, x + 18, wLo, wHi, BOARD_TOP - 22, BOARD_TOP - 1, 2, 0.3), { tone: "mid" });
       const c0 = dir < 0 ? wFar - 1.8 : wFar;
       extra += S(box(x + 3, x + 15, c0, c0 + 1.8, BOARD_TOP - 15, BOARD_TOP - 4, 2, 0.3), { tone: "hi", crease: "lo" });
-      fronts.wioUfl = [x + 15.5, wFar + dir * 1.2, BOARD_TOP - 18];
-      extra += S(G.disc(0, 1.2, 1.25, G.frameAlong([x + 15.5, wFar, BOARD_TOP - 18], [0, dir, 0]), P), { tone: "hi" });
+      const wx = dir < 0 ? x + 2.5 : x + 15.5;
+      fronts.wioUfl = [wx, wFar + dir * 1.2, BOARD_TOP - 18];
+      extra += S(G.disc(0, 1.2, 1.25, G.frameAlong([wx, wFar, BOARD_TOP - 18], [0, dir, 0]), P), { tone: "hi" });
     }
     parts.push(`<g data-unit="${unit}">${part.svg}${extra}</g>`);
   }
@@ -376,26 +385,29 @@ function nearBoard({ y0 = NEAR_Y, dir = -1 } = {}) {
     out.push(D(joints, { size: 0.75, tone: "hi" }));
     // the hidden channel harness: from each board's 5V and GND pads down the back to the bottom edge
     const harness = [];
-    Object.entries(xs).forEach(([unit, x], index) => {
-      const pad5 = [x + 0.9, back, BOARD_TOP - 2.8];
-      const padG = [x + 0.9, back, BOARD_TOP - 2.8 - 2.54];
-      const lane = 4 + index * 1.4;
-      const exitX = x + 6;
-      const p5 = [pad5, [x - 1.6, back, pad5[2]], [x - 1.6, back, BOARD_Z + lane], [exitX, back, BOARD_Z + lane], [exitX, back, BOARD_Z]];
-      const pG = [padG, [x - 0.4, back, padG[2]], [x - 0.4, back, BOARD_Z + lane - 0.7], [exitX + 1.4, back, BOARD_Z + lane - 0.7], [exitX + 1.4, back, BOARD_Z]];
+    Object.entries(xs).forEach(([unit, x]) => {
+      const p5 = [[powerX(x), back, BOARD_TOP - 2.8], [x - 1.6, back, BOARD_TOP - 2.8], [x - 1.6, back, BOARD_Z]];
+      const pG = [[powerX(x), back, BOARD_TOP - 5.34], [x - 0.4, back, BOARD_TOP - 5.34], [x - 0.4, back, BOARD_Z]];
       harness.push(`<g data-unit="${unit}">${L(poly(p5), { tone: "mid", className: "mr-feed" })}${L(poly(pG), { tone: "lo" })}</g>`);
-      feeds[unit] = [exitX, back, BOARD_Z];
+      feeds[unit] = [x - 1.6, back, BOARD_Z];
     });
+    // Meshtastic D7 (hears GPS TX) and D6 (drives GPS RX), down the back on their way to the lid plug
+    const gpsRuns = [powerX(xs.mesh), dataX(xs.mesh)].map((x) => seg([x, back, D7Z], [x, back, BOARD_Z]));
+    harness.push(`<g data-unit="gps">${L(gpsRuns.join(""), { tone: "mid" })}</g>`);
+    feeds.d7 = [powerX(xs.mesh), back, BOARD_Z];
+    feeds.d6 = [dataX(xs.mesh), back, BOARD_Z];
     out.push(harness.join(""));
   } else {
     const covered = (hx, z) => Object.values(xs).some((x) => hx > x - 0.6 && hx < x + XIAO_W + 0.6 && z > XIAO_Z - 0.6);
     out.push(D(holesOnFace(face, BOARD_X, BOARD_X + BOARD_W, BOARD_Z, BOARD_TOP, covered), { size: 0.42, tone: "lo" }));
-    // 5 V and GND jumpers from each XIAO's top-left pads down the face to the bottom edge
+    // 5 V and GND jumpers from each XIAO's top-right pads down the face to the bottom edge
     const jump = [];
-    Object.entries(xs).forEach(([unit, x], index) => {
-      const p5 = [[x + 0.9, face + XIAO_T, BOARD_TOP - 2.8], [x - 1.6, face + 0.05, BOARD_TOP - 2.8], [x - 1.6, face + 0.05, BOARD_Z]];
-      const pG = [[x + 0.9, face + XIAO_T, BOARD_TOP - 5.34], [x - 0.6, face + 0.05, BOARD_TOP - 5.34], [x - 0.6, face + 0.05, XIAO_Z - 1.5], [x + 5, face + 0.05, XIAO_Z - 1.5], [x + 5, face + 0.05, BOARD_Z]];
-      jump.push(`<g data-unit="${unit}">${L(poly(p5), { tone: "mid", className: "mr-feed" })}${L(poly(pG), { tone: "lo" })}${D([at(p5[0]), at(pG[0])], { size: 0.6, tone: "mid" })}</g>`);
+    Object.entries(xs).forEach(([unit, x]) => {
+      const px = powerX(x);
+      const p5 = [[px, face + XIAO_T, BOARD_TOP - 2.8], [px + 2.5, face + 0.05, BOARD_TOP - 2.8], [px + 2.5, face + 0.05, BOARD_Z]];
+      const pG = [[px, face + XIAO_T, BOARD_TOP - 5.34], [px + 1.4, face + 0.05, BOARD_TOP - 5.34], [px + 1.4, face + 0.05, BOARD_Z]];
+      const gps = unit === "mesh" ? [px, dataX(x)].map((gx) => seg([gx, face + 0.05, D7Z], [gx, face + 0.05, BOARD_Z])).join("") : "";
+      jump.push(`<g data-unit="${unit}">${L(poly(p5), { tone: "mid", className: "mr-feed" })}${L(poly(pG) + gps, { tone: "lo" })}</g>`);
     });
     out.push(jump.join(""));
     out.push(parts.join(""));
@@ -405,56 +417,58 @@ function nearBoard({ y0 = NEAR_Y, dir = -1 } = {}) {
 
 // ---------- power strip ----------
 const DIODES = [
-  { unit: "c5a", x: 14 },
-  { unit: "c5b", x: 23 },
-  { unit: "mesh", x: 32 },
-  { unit: "c5c", x: 41 },
-  { unit: "sense", x: 50 },
+  { unit: "mesh", col: 24 },
+  { unit: "sense", col: 22 },
+  { unit: "c5c", col: 20 },
+  { unit: "c5b", col: 18 },
+  { unit: "c5a", col: 16 },
 ];
 function strip() {
   const out = [];
+  const Z = STRIP_TOP + 0.3;
+  const hole = (col, row) => [colX(col), rowY(row), Z];
   for (const [x, y] of k.corners(STRIP, 2.2)) out.push(S(k.cylinder(x, y, 1.6, 0, STRIP_Z, P, 16), { tone: "lo" }));
   out.push(S(k.slabOf(STRIP, STRIP_Z, 1.6, P, 2, 0.3), { tone: "mid" }));
   const holes = [];
-  for (let x = STRIP.x + 1.27; x < STRIP.x + STRIP.w - 0.8; x += 2.54) for (let y = STRIP.y + 1.27; y < STRIP.y + STRIP.d - 0.8; y += 2.54) holes.push(at([x, y, STRIP_TOP]));
+  for (let c = 1; c <= 25; c++) for (let r = 1; r <= 6; r++) holes.push(at([colX(c), rowY(r), STRIP_TOP]));
   out.push(D(holes, { size: 0.36, tone: "faint" }));
-  // bus wires: 5 V rail (flowing) and GND rail along the strip
-  const rail5 = k.lineOnTop([STRIP.x + 3, 33.5], [STRIP.x + STRIP.w - 3, 33.5], STRIP_TOP + 0.3, P);
-  const railG = k.lineOnTop([STRIP.x + 3, 22], [STRIP.x + STRIP.w - 3, 22], STRIP_TOP + 0.3, P);
-  out.push(L(railG, { tone: "mid" }));
-  out.push(L(rail5, { tone: "hi", className: "mr-rail" }));
-  out.push(D([[STRIP.x + 3, 33.5], [STRIP.x + STRIP.w - 3, 33.5], [STRIP.x + 3, 22], [STRIP.x + STRIP.w - 3, 22]].map(([x, y]) => at([x, y, STRIP_TOP + 0.3])), { size: 0.7, tone: "hi" }));
-  // 1000 uF / 10 V can across the rails, sleeve seam and vent cross
-  const cap = [62, 28];
-  out.push(S(k.cylinder(cap[0], cap[1], 4, STRIP_TOP, 12, P, 32, 0.4), { tone: "hi", crease: "lo", inner: L(k.sideArc(cap[0], cap[1], 4, STRIP_TOP + 1.2, P, 20), { tone: "lo" }) }));
-  // scored vent cross on the can top, ending on its pressed ring
-  out.push(L(k.ring(cap[0], cap[1], 2.8, STRIP_TOP + 12, P, 28) + k.lineOnTop([cap[0] - 2.8, cap[1]], [cap[0] + 2.8, cap[1]], STRIP_TOP + 12, P) + k.lineOnTop([cap[0], cap[1] - 2.8], [cap[0], cap[1] + 2.8], STRIP_TOP + 12, P), { tone: "lo" }));
-  // negative stripe on the sleeve, facing the GND rail side
-  // 3 A polyfuse standing between the input and the rail
-  const fx = 70.5;
-  out.push(S(box(fx - 0.25, fx + 0.25, 33.2, 33.8, STRIP_TOP, STRIP_TOP + 2.5), { tone: "mid", crease: "none" }));
-  out.push(S(k.slabOf({ x: fx - 3.6, y: 32.6, w: 7.2, d: 1.8, r: 0.9 }, STRIP_TOP + 2.5, 7, P, 4, 0.3), { tone: "hi", crease: "lo" }));
-  // input terminals for the USB-C pigtail
-  out.push(S(box(STRIP.x + STRIP.w - 6, STRIP.x + STRIP.w - 1, 20.5, 25, STRIP_TOP, STRIP_TOP + 4, 2, 0.3), { tone: "mid" }));
-  out.push(S(box(STRIP.x + STRIP.w - 6, STRIP.x + STRIP.w - 1, 32, 36.5, STRIP_TOP, STRIP_TOP + 4, 2, 0.3), { tone: "mid" }));
-  out.push(L(k.ring(STRIP.x + STRIP.w - 3.5, 22.75, 1.2, STRIP_TOP + 4, P, 12) + k.ring(STRIP.x + STRIP.w - 3.5, 34.25, 1.2, STRIP_TOP + 4, P, 12), { tone: "lo" }));
-  // one 1N5817 per board, lying across from the 5 V rail toward its board, stripe toward the board
+  // bars: GND along row 6, 5 V along row 2 from the fuse on (flowing)
+  out.push(L(seg(hole(1, 6), hole(25, 6)), { tone: "mid" }));
+  out.push(L(seg(hole(1, 2), hole(2, 2)), { tone: "hi" }));
+  out.push(L(seg(hole(4, 2), hole(25, 2)), { tone: "hi", className: "mr-rail" }));
+  out.push(D([hole(1, 6), hole(25, 6), hole(1, 2), hole(25, 2)].map(at), { size: 0.7, tone: "hi" }));
+  // one 1N5817 per board: plain leg on the 5 V bar (row 2), striped leg on that board's own pad (row 5)
   const outs = {};
   for (const d of DIODES) {
-    const toFar = d.unit === "c5c";
-    const y0 = toFar ? 29.5 : 34.5;
-    const yA = toFar ? y0 - 5 : y0;
-    const body = box(d.x - 1.35, d.x + 1.35, yA, yA + 5, STRIP_TOP + 0.2, STRIP_TOP + 2.9, 3, 0.3);
-    const stripeY = toFar ? yA + 0.9 : yA + 4.1;
-    const leadA = toFar ? [[d.x, 33.5, STRIP_TOP + 0.3], [d.x, yA + 5, STRIP_TOP + 1.5]] : [[d.x, 33.5, STRIP_TOP + 0.3], [d.x, yA, STRIP_TOP + 1.5]];
-    const tail = toFar ? [d.x, yA - 2, STRIP_TOP + 0.3] : [d.x, yA + 7, STRIP_TOP + 0.3];
-    const leadK = toFar ? [[d.x, yA, STRIP_TOP + 1.5], tail] : [[d.x, yA + 5, STRIP_TOP + 1.5], tail];
+    const x = colX(d.col);
+    const body = box(x - 1.35, x + 1.35, 26.4, 30.7, STRIP_TOP + 0.2, STRIP_TOP + 2.9, 3, 0.3);
+    const tail = hole(d.col, 5);
     out.push(
-      `<g data-unit="${d.unit}">${L(poly(leadA), { tone: "mid" })}${L(poly(leadK), { tone: "mid", className: "mr-feed" })}${S(body, { tone: "lo", crease: "mid", inner: L(k.sideSeam({ x: d.x - 1.35, y: stripeY - 0.3, w: 2.7, d: 0.6, r: 0.2 }, STRIP_TOP + 2.9, P, 2), { tone: "hi" }) })}${D([at(tail)], { size: 0.7, tone: "hi" })}</g>`,
+      `<g data-unit="${d.unit}">${L(poly([tail, [x, 26.4, STRIP_TOP + 1.5]]), { tone: "mid", className: "mr-feed" })}${S(body, { tone: "lo", crease: "mid", inner: L(k.sideSeam({ x: x - 1.35, y: 27, w: 2.7, d: 0.6, r: 0.2 }, STRIP_TOP + 2.9, P, 2), { tone: "hi" }) })}${L(poly([[x, 30.7, STRIP_TOP + 1.5], hole(d.col, 2)]), { tone: "mid" })}${D([at(tail), at(hole(d.col, 2))], { size: 0.7, tone: "hi" })}${D([at([x, 30.7, STRIP_TOP + 1.5])], { size: 0.45, tone: "mid" })}</g>`,
     );
     outs[d.unit] = tail;
   }
-  return { svg: out.join(""), outs, input5: [STRIP.x + STRIP.w - 3.5, 34.25, STRIP_TOP + 4], inputG: [STRIP.x + STRIP.w - 3.5, 22.75, STRIP_TOP + 4] };
+  // C5 #3's feed crosses the GND bar, insulated, to the strip's far edge and on under board A
+  out.push(`<g data-unit="c5c">${L(poly([outs.c5c, [outs.c5c[0], 22.65, STRIP_TOP + 1.6], [outs.c5c[0], STRIP.y, STRIP_TOP]]), { tone: "mid", className: "mr-feed" })}${D([at([outs.c5c[0], STRIP.y, STRIP_TOP])], { size: 0.5, tone: "mid" })}</g>`);
+  // C1: 1000 uF lying down, legs in column 6
+  const capY = 27.7;
+  const capZ = STRIP_TOP + 4.1;
+  const capF = G.frameAlong([34.5, capY, capZ], [1, 0, 0]);
+  out.push(S(G.disc(0, 20, 4.1, capF, P), { tone: "hi", inner: L([1.4, 18.4].map((v) => G.arcOf(capF, v, 4.1, P)).join(""), { tone: "lo" }) }));
+  out.push(L(poly([[54.5, capY + 1.8, capZ], [colX(6), rowY(2), Z]]) + poly([[54.5, capY - 1.8, capZ], [colX(6), rowY(6), Z]]), { tone: "mid" }));
+  out.push(D([at([54.5, capY + 1.8, capZ]), at([54.5, capY - 1.8, capZ]), at(hole(6, 2)), at(hole(6, 6))], { size: 0.6, tone: "mid" }));
+  // C2: 0.1 uF across the bars in column 5
+  const c2 = colX(5);
+  out.push(L(poly([hole(5, 6), [c2, 25.4, STRIP_TOP + 1.6]]), { tone: "mid" }));
+  out.push(S(k.slabOf({ x: c2 - 0.9, y: 25.2, w: 1.8, d: 5, r: 0.8 }, STRIP_TOP + 1, 4.6, P, 4, 0.3), { tone: "mid" }));
+  out.push(L(poly([[c2, 30.2, STRIP_TOP + 1.6], hole(5, 2)]), { tone: "mid" }));
+  out.push(D([at(hole(5, 6)), at(hole(5, 2))], { size: 0.6, tone: "mid" }));
+  // F1: 3 A polyfuse standing in row 2, columns 2 to 4
+  for (const c of [4, 2]) out.push(S(box(colX(c) - 0.25, colX(c) + 0.25, rowY(2) - 0.3, rowY(2) + 0.3, STRIP_TOP, STRIP_TOP + 2.5), { tone: "mid", crease: "none" }));
+  out.push(S(k.slabOf({ x: colX(3) - 3.6, y: rowY(2) - 0.9, w: 7.2, d: 1.8, r: 0.9 }, STRIP_TOP + 2.5, 7, P, 4, 0.3), { tone: "hi", crease: "lo" }));
+  // fan red: row 1, column 4, tied to the 5 V bar
+  out.push(L(seg(hole(4, 1), hole(4, 2)), { tone: "mid" }));
+  return { svg: out.join(""), outs, input5: hole(1, 2), inputG: hole(1, 6), fan5: hole(4, 1), senseG: hole(21, 6) };
 }
 
 function fan() {
@@ -492,6 +506,25 @@ function lid() {
   const TOPZ = LID_Z + LID_H;
   // under-lid parts first, seen through the clear top
   // GPS: ATGM336H board with its 25 x 25 ceramic patch taped up against the lid
+  // the 4-pin lid plug and the wires that stay in the lid. The Sense lies USB-C end toward the viewer, so its
+  // 5V, GND, 3V3 ... D7 column is its low-x edge: 3V3, GND and D7 go to the GPS; 5V, GND, TX and RX to the plug.
+  const PLUG = { x: 41, y: 30, w: 8, d: 3, z: TOPZ - 14 };
+  const pinY = (i) => 22 + 21 - 2.8 - i * 2.54;
+  const sEdge = (i) => [52, pinY(i), TOPZ - 10.4];
+  const gEdge = (y) => [31, y, TOPZ - 8.6];
+  const plugPin = (i) => [PLUG.x + 1 + i * 2, PLUG.y + 1.5, PLUG.z];
+  const plugTop = (i) => [PLUG.x + 1 + i * 2, PLUG.y + 1.5, PLUG.z + 3];
+  const rx = [plugTop(0), [plugTop(0)[0], 37.5, TOPZ - 9.5], gEdge(37.5)];
+  out.push(S(box(PLUG.x, PLUG.x + PLUG.w, PLUG.y, PLUG.y + PLUG.d, PLUG.z, PLUG.z + 3, 2, 0.3), { tone: "mid" }));
+  out.push(`<g data-unit="gps">${L([
+    poly([sEdge(6), [44, 25.5, TOPZ - 9.5], gEdge(25.5)]), // D7 <- TX
+    poly([plugTop(1), [plugTop(1)[0], 25.5, TOPZ - 9.5]]), // the same TX on to the plug
+    poly([sEdge(2), [46, 29, TOPZ - 9], gEdge(29)]), // 3V3 -> VCC
+    poly([sEdge(1), [48, 34, TOPZ - 9], gEdge(34)]), // GND
+    poly(rx), // RX from the plug
+  ].join(""), { tone: "mid" })}${D([at([plugTop(1)[0], 25.5, TOPZ - 9.5])], { size: 0.7, tone: "hi" })}</g>`);
+  out.push(`<g data-unit="sense">${L(poly([plugTop(3), [plugTop(3)[0] + 1, pinY(0), TOPZ - 10.4], sEdge(0)]), { tone: "mid", className: "mr-feed" })}${L(poly([plugTop(2), [plugTop(2)[0], 34, TOPZ - 9]]), { tone: "lo" })}</g>`);
+  out.push(D([0, 1, 2, 3].map((i) => at(plugTop(i))), { size: 0.5, tone: "mid" }));
   const gx = 18;
   const gy = 24;
   out.push(S(box(gx, gx + 13, gy, gy + 15.7, TOPZ - 9.2, TOPZ - 8, 2), { tone: "mid" }));
@@ -500,7 +533,7 @@ function lid() {
   out.push(D([at([gx + 6.5, gy + 7.85, TOPZ - 3.5])], { size: 0.8, tone: "hi" }));
   // S3 Sense: XIAO, expansion board and camera, lens up against the lid
   const sx = 52;
-  const sy = 20;
+  const sy = 22;
   out.push(S(box(sx, sx + 17.8, sy, sy + 21, TOPZ - 11, TOPZ - 9.8, 2), { tone: "mid" }));
   out.push(S(box(sx, sx + 17.8, sy, sy + 21, TOPZ - 9.2, TOPZ - 8, 2), { tone: "mid" }));
   out.push(S(box(sx + 4.4, sx + 13.4, sy + 16, sy + 21.6, TOPZ - 10.5, TOPZ - 7.4, 2), { tone: "lo" }));
@@ -516,7 +549,7 @@ function lid() {
     out.push(S(k.cylinder(x, y, 3.2, TOPZ, 1.8, P, 24, 0.3), { tone: "mid" }));
     out.push(L(k.lineOnTop([x - 2.25, y - 2.25], [x + 2.25, y + 2.25], TOPZ + 1.8, P), { tone: "lo" }));
   }
-  return { svg: out.join(""), gpsPad: [gx + 1, gy + 15.7, TOPZ - 9.2], sensePad: [sx + 1, sy, TOPZ - 11], senseUfl: [sx + 15, sy + 2, TOPZ - 11] };
+  return { svg: out.join(""), plugRx: plugPin(0), plugTx: plugPin(1), plugG: plugPin(2), plug5: plugPin(3), senseUfl: [sx + 15, sy + 2, TOPZ - 11] };
 }
 
 // ---------- live cables ----------
@@ -531,24 +564,26 @@ const smaInner = (a) => [5, a.y, ROWS[a.row]];
 const antOf = (unit) => ANTENNAS.find((a) => a.unit === unit);
 const CABLES = [
   // coax pigtails (RG178) from the bulkhead nuts to each radio's U.FL
-  { id: "coax-c5c", unit: "c5c", kind: "coax", from: smaInner(antOf("c5c")), to: fb.c5Ufl, via: [[9, 15.6, 22], [20, 16.4, 27]] },
-  { id: "coax-sub", unit: "sub", kind: "coax", from: smaInner(antOf("sub")), to: fb.smaTop, via: [[14, 26, 18], [50, 21, 41]] },
-  { id: "coax-c5a", unit: "c5a", kind: "coax", from: smaInner(antOf("c5a")), to: nb.fronts.c5a.ufl, toAsm: "near", via: [[12, 24, 34], [24, 40, 33]] },
+  { id: "coax-c5c", unit: "c5c", kind: "coax", from: smaInner(antOf("c5c")), to: fb.c5Ufl, via: [[9, 15.6, 24], [20, 16.4, 31]] },
+  { id: "coax-sub", unit: "sub", kind: "coax", from: smaInner(antOf("sub")), to: fb.smaTop, via: [[14, 26, 20], [50, 21, 45]] },
+  { id: "coax-c5a", unit: "c5a", kind: "coax", from: smaInner(antOf("c5a")), to: nb.fronts.c5a.ufl, toAsm: "near", via: [[10, 40.5, 31]] },
   { id: "coax-mesh", unit: "mesh", kind: "coax", from: smaInner(antOf("mesh")), to: nb.fronts.wioUfl, toAsm: "near", via: [[14, 30, 33], [52, 32, 26]] },
-  { id: "coax-c5b", unit: "c5b", kind: "coax", from: smaInner(antOf("c5b")), to: nb.fronts.c5b.ufl, toAsm: "near", via: [[13, 40, 33], [40, 40, 34]] },
-  { id: "coax-sense", unit: "sense", kind: "coax", from: smaInner(antOf("sense")), to: ld.senseUfl, toAsm: "lid", via: [[16, 44, 26], [60, 30, 40]] },
-  // 5 V feeds: diode cathodes up to each board
-  { id: "feed-c5a", unit: "c5a", kind: "feed", from: st.outs.c5a, to: nb.feeds.c5a, toAsm: "near", via: [[14, 44, 2]] },
-  { id: "feed-c5b", unit: "c5b", kind: "feed", from: st.outs.c5b, to: nb.feeds.c5b, toAsm: "near", via: [[23, 44, 2]] },
-  { id: "feed-mesh", unit: "mesh", kind: "feed", from: st.outs.mesh, to: nb.feeds.mesh, toAsm: "near", via: [[32, 44, 2]] },
-  { id: "feed-c5c", unit: "c5c", kind: "feed", from: st.outs.c5c, to: [13.9, FAR_Y + BOARD_T + XIAO_T, BOARD_TOP - 2.8], via: [[41, 20, 1], [11.2, 15, 1], [11.2, 15, 28.2]] },
-  { id: "feed-sense", unit: "sense", kind: "feed", from: st.outs.sense, to: ld.sensePad, toAsm: "lid", via: [[50, 43, 12], [53, 36, 33]] },
-  // GPS: 3V3, GND and TX from C5 #3 up to the patch board on the lid
-  { id: "gps", unit: "gps", kind: "sig", from: fb.gpsPad, to: ld.gpsPad, toAsm: "lid", via: [[33, 16, 33], [30, 30, 37]] },
-  // USB-C pigtail into the strip, and the fan straight off the rail
-  { id: "vin", unit: "power", kind: "feed", from: fn.lead5, to: st.input5, via: [[77, 34, 7], [75, 34.25, 9.6]] },
-  { id: "gin", unit: "power", kind: "sig", from: fn.leadG, to: st.inputG, via: [[77, 24, 7], [75, 22.75, 9.6]] },
-  { id: "fan", unit: "power", kind: "sig", from: [STRIP.x + STRIP.w - 3, 33.5, STRIP_TOP + 0.3], to: fn.fanTap, via: [[74, 37, 6], [77, 39, 12]] },
+  { id: "coax-c5b", unit: "c5b", kind: "coax", from: smaInner(antOf("c5b")), to: nb.fronts.c5b.ufl, toAsm: "near", via: [[13, 22, 35], [30, 38, 36]] },
+  { id: "coax-sense", unit: "sense", kind: "coax", from: smaInner(antOf("sense")), to: ld.senseUfl, toAsm: "lid", via: [[16, 44, 26], [60, 30, 37]] },
+  // 5 V feeds: from each diode's striped leg, over the 5 V bar, under board B and up the hidden channel
+  { id: "feed-c5a", unit: "c5a", kind: "feed", from: st.outs.c5a, to: nb.feeds.c5a, toAsm: "near", via: [[30.4, 36, 7.5], [11.5, 42, 3]] },
+  { id: "feed-c5b", unit: "c5b", kind: "feed", from: st.outs.c5b, to: nb.feeds.c5b, toAsm: "near", via: [[25.3, 36, 7.5], [31.5, 42, 3]] },
+  { id: "feed-mesh", unit: "mesh", kind: "feed", from: st.outs.mesh, to: nb.feeds.mesh, toAsm: "near", via: [[10.1, 36, 7.5], [53, 42, 2]] },
+  { id: "feed-c5c", unit: "c5c", kind: "feed", from: [st.outs.c5c[0], STRIP.y, STRIP_TOP], to: fb.feed, via: [[22, 16.5, 2]] },
+  // the 4-wire lid plug: 5 V from D4, GND, GPS TX to Meshtastic D7, Meshtastic D6 to GPS RX
+  { id: "feed-sense", unit: "sense", kind: "feed", from: st.outs.sense, to: ld.plug5, toAsm: "lid", via: [[16, 30, 12], [42, 30, 26]] },
+  { id: "gnd-sense", unit: "sense", kind: "sig", from: st.senseG, to: ld.plugG, toAsm: "lid", via: [[19, 27, 11], [40, 28, 26]] },
+  { id: "gps-tx", unit: "gps", kind: "sig", from: nb.feeds.d7, fromAsm: "near", to: ld.plugTx, toAsm: "lid", via: [[54, 41, 3], [51, 33, 24]] },
+  { id: "gps-rx", unit: "gps", kind: "sig", from: nb.feeds.d6, fromAsm: "near", to: ld.plugRx, toAsm: "lid", via: [[70, 41, 2], [52, 41, 4], [49, 33, 24]] },
+  // USB-C pigtail into the strip, and the fan straight off the 5 V bar
+  { id: "vin", unit: "power", kind: "feed", from: fn.lead5, to: st.input5, via: [[75, 32, 8]] },
+  { id: "gin", unit: "power", kind: "sig", from: fn.leadG, to: st.inputG, via: [[75, 24, 8]] },
+  { id: "fan", unit: "power", kind: "sig", from: st.fan5, to: fn.fanTap, via: [[61, 38.3, 6.4], [76, 38.5, 9]] },
 ];
 const cableSvg = (c) => {
   const pts = [c.from, ...c.via, c.to].map(at);
@@ -624,7 +659,7 @@ function boardsBody() {
 
 function powerBody() {
   const fo = fanOut();
-  const fanLead = { id: "fan", unit: "power", kind: "sig", from: [STRIP.x + STRIP.w - 3, 33.5, STRIP_TOP + 0.3], to: fo.tap, via: [[74, 37, 8], [80, 39, 38], [x0Fan(), 39, 38 + FAN_UP + 6]] };
+  const fanLead = { id: "fan", unit: "power", kind: "sig", from: st.fan5, to: fo.tap, via: [[61, 38.3, 6.4], [79, 38.3, 9], [80, 39, 38], [x0Fan(), 39, 38 + FAN_UP + 6]] };
   return [
     floor(),
     farWalls(),
@@ -663,7 +698,7 @@ const svg = k.figureSvg({
   width: WIDTH,
   height: HEIGHT,
   label: VIEW === "boards"
-    ? "The two wall boards of the multi-radio handheld out of the box, parts facing forward. In front, board A: an ESP32-C5 wired over SPI to a blue CC1101 433 MHz module with an SMA jack. Behind and above, board B: two ESP32-C5s and an ESP32-S3 with a Wio-SX1262 LoRa board stacked on its headers. Every XIAO sits at the top edge with its USB-C port up."
+    ? "The two wall boards of the multi-radio handheld out of the box, parts facing forward. In front, board A: an ESP32-C5 wired over SPI to a blue CC1101 433 MHz module with an SMA jack. Behind and above, board B, from the left: an ESP32-S3 with a Wio-SX1262 LoRa board stacked on its headers, then C5 #2 and C5 #1. Every XIAO sits at the top edge with its USB-C port up."
     : VIEW === "power"
     ? "The power side of the multi-radio handheld with the boards and lid removed: a USB-C panel socket in the cut end wall feeds a perfboard strip with a 3 A polyfuse, a 1000 µF capacitor, a 5 V rail and one Schottky diode per board. The 25 mm fan is pulled out of its opening, its lead running from the rail."
     : "A multi-radio handheld in a black IP67 junction box, its near wall cut away. Two perfboards stand against the long walls: the far one carries an ESP32-C5 wired to a CC1101 sub-GHz module, the near one two more ESP32-C5s and an ESP32-S3 with a LoRa board stacked on it. A power strip on the floor takes 5 V from a USB-C socket through a polyfuse and a capacitor and feeds each board through its own Schottky diode. A fan exhausts through the USB-C end wall, a clear lid carries the GPS patch and the S3 Sense camera, and six antennas stand on bulkheads in the far end wall.",
@@ -700,7 +735,7 @@ const live = `
 const P = ${JSON.stringify(P)};
 const MODEL = ${JSON.stringify(MODEL)};
 const UNITS = ${JSON.stringify(UNITS)};
-const CABLES = ${JSON.stringify(CABLES.map(({ id, from, to, via, toAsm }) => ({ id, from, to, via, toAsm })))};
+const CABLES = ${JSON.stringify(CABLES.map(({ id, from, to, via, toAsm, fromAsm }) => ({ id, from, to, via, toAsm, fromAsm })))};
 const MOVES = { near: ${JSON.stringify(NEAR_MOVE)}, lid: [0, 0, ${LID_LIFT}] };
 const readoutOf = ${readoutOf.toString()};
 const stage = document.querySelector(".mr-stage");
@@ -726,9 +761,11 @@ function place() {
   for (const c of cables) {
     const s = c.toAsm ? spring[c.toAsm].x : 0;
     const move = c.toAsm ? MOVES[c.toAsm] : [0, 0, 0];
+    const s0 = c.fromAsm ? spring[c.fromAsm].x : 0;
+    const move0 = c.fromAsm ? MOVES[c.fromAsm] : [0, 0, 0];
     const pts = [c.from, ...c.via, c.to];
     const n = pts.length - 1;
-    const flat = pts.map((p, i) => iso(add(p, move, s * (i / n) * (i / n)), P));
+    const flat = pts.map((p, i) => iso(add(add(p, move, s * (i / n) * (i / n)), move0, s0 * (1 - (i / n) * (i / n))), P));
     c.path.setAttribute("d", flat.map((p, i) => (i ? "L" : "M") + p[0].toFixed(2) + " " + p[1].toFixed(2)).join(""));
     c.ends[0].setAttribute("cx", flat[0][0].toFixed(1)); c.ends[0].setAttribute("cy", flat[0][1].toFixed(1));
     c.ends[1].setAttribute("cx", flat[n][0].toFixed(1)); c.ends[1].setAttribute("cy", flat[n][1].toFixed(1));
@@ -840,11 +877,11 @@ const VIEWS = {
     fig: "Fig 2",
     title: "Wall boards",
     keys: [
-      { mark: "lit", label: "The radio you picked, with its 5 V and ground jumpers" },
-      { mark: "raised", label: "Board B (C5 #1, C5 #2, Meshtastic S3 + Wio-SX1262), lifted behind board A" },
+      { mark: "lit", label: "The radio you picked; on board B, with its 5 V and ground wires" },
+      { mark: "raised", label: "Board B (from the left: Meshtastic S3 + Wio-SX1262, C5 #2, C5 #1), lifted behind board A" },
     ],
     caption:
-      "Both 30 × 70 mm boards with their parts facing you; in the box they stand against the long walls, board B turned to face board A. Every XIAO is soldered flat at the top edge so its USB-C port is reachable at the rim for reflashing. C5 #3 drives the CC1101 over SPI (D8 SCK, D9 MISO, D10 MOSI) plus 3V3 and ground; the Wio-SX1262 rides 6 mm off the S3 on its headers. The readout's currents are typical datasheet figures, not measurements.",
+      "Both 30 × 70 mm boards with their parts facing you; in the box they stand against the long walls, board B turned to face board A, which puts its Meshtastic end by the fan. With USB-C up, 5V and GND are the top two pads on each XIAO's right. Board B's power wires are drawn on the front so you can see them; on the build every 5 V wire runs down the back, C5 #3's included. Every XIAO is soldered flat at the top edge so its USB-C port is reachable at the rim for reflashing. C5 #3 drives the CC1101 over SPI (D8 SCK, D9 MISO, D10 MOSI) plus 3V3 and ground; the Wio-SX1262 rides 6 mm off the S3 on its headers. The readout's currents are typical datasheet figures, not measurements.",
   },
   power: {
     fig: "Fig 3",
@@ -854,7 +891,7 @@ const VIEWS = {
       { mark: "dashed", label: "5 V rail, flowing from the USB-C socket" },
     ],
     caption:
-      "The USB-C panel socket is power-only (2 wires). Its 5 V runs through a 3 A polyfuse onto the rail, with a 1000 µF capacitor across it to ride out Wi-Fi transmit bursts. Each board takes the rail through its own 1N5817, losing about 0.3–0.4 V, so a laptop plugged into one XIAO for reflashing can't back-feed the rest. The fan runs straight off the rail and exhausts through the end wall. The readout's currents are typical datasheet figures, not measurements.",
+      "The USB-C panel socket is power-only (2 wires). Its 5 V runs through a 3 A polyfuse onto the rail, with a 1000 µF and a 0.1 µF capacitor across it to ride out Wi-Fi transmit bursts. Each board takes the rail through its own 1N5817, stripe toward the board (from the fan end: C5 #1, C5 #2, C5 #3, Sense, Meshtastic), losing about 0.3–0.4 V, so a laptop plugged into one XIAO for reflashing can't back-feed the rest. The fan runs straight off the rail and exhausts through the end wall. The readout's currents are typical datasheet figures, not measurements.",
   },
 };
 const view = VIEWS[VIEW];
@@ -878,7 +915,7 @@ const plate = view ? k.plateHtml({
     { mark: "raised", label: "Clear lid with the GPS patch and the S3 Sense camera under it" },
   ],
   caption:
-    "Everything runs from one 5 V USB-C input with no converter: a 3 A polyfuse and a 1000 µF capacitor sit on the rail, and each board takes its 5 V pad through its own 1N5817, so about 0.3–0.4 V is lost per board and no board can back-feed the others when its own USB-C port is plugged in. The GPS and the CC1101 run from C5 #3's 3V3 pin; the GPS's TX feeds both C5 #3 and the S3 Sense. The readout's currents are typical datasheet figures, not measurements.",
+    "Everything runs from one 5 V USB-C input with no converter: a 3 A polyfuse and a 1000 µF capacitor sit on the rail, and each board takes its 5 V pad through its own 1N5817, so about 0.3–0.4 V is lost per board and no board can back-feed the others when its own USB-C port is plugged in. The CC1101 runs from C5 #3's 3V3 pin and the GPS from the S3 Sense's, beside it in the lid. The GPS's TX feeds both the Sense and the Meshtastic node, and a 4-wire plug joins lid to box. The readout's currents are typical datasheet figures, not measurements.",
   body: `<div class="mr-stage" tabindex="0" role="group" aria-label="Multi-radio handheld: arrow keys pick a radio, Space opens the box">${svg}</div><div class="mr-units" role="group" aria-label="Radios">${unitButtons}</div>`,
 });
 

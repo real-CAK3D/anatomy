@@ -9,8 +9,8 @@ export const MODEL = {
     c5a: { idle: 0.08, busy: 0.35 },
     c5b: { idle: 0.08, busy: 0.35 },
     mesh: { idle: 0.07, busy: 0.18 },
-    c5c: { idle: 0.12, busy: 0.4 }, // C5 #3 + CC1101 + GPS on its 3V3 pin
-    sense: { idle: 0.12, busy: 0.32 },
+    c5c: { idle: 0.1, busy: 0.38 }, // C5 #3 + CC1101 on its 3V3 pin
+    sense: { idle: 0.14, busy: 0.34 }, // S3 Sense + GPS on its 3V3 pin
   },
 };
 
@@ -22,7 +22,7 @@ export const UNITS = [
   { id: "sub", name: "CC1101 433 MHz", board: "c5c", lights: ["sub"] },
   { id: "mesh", name: "Meshtastic LoRa", board: "mesh", lights: ["mesh"] },
   { id: "sense", name: "S3 Sense camera", board: "sense", lights: ["sense"] },
-  { id: "gps", name: "GPS (shared)", board: "c5c", lights: ["gps"] },
+  { id: "gps", name: "GPS (shared)", board: "sense", lights: ["gps"] },
   { id: "power", name: "5 V input + fan", board: null, lights: ["power"] },
 ];
 
@@ -30,7 +30,7 @@ export const UNITS = [
 export function readoutOf(model, id) {
   const unit = id ? [
     { id: "c5a", board: "c5a" }, { id: "c5b", board: "c5b" }, { id: "c5c", board: "c5c" }, { id: "sub", board: "c5c" },
-    { id: "mesh", board: "mesh" }, { id: "sense", board: "sense" }, { id: "gps", board: "c5c" }, { id: "power", board: null },
+    { id: "mesh", board: "mesh" }, { id: "sense", board: "sense" }, { id: "gps", board: "sense" }, { id: "power", board: null },
   ].find((u) => u.id === id) : null;
   const busy = unit ? unit.board : null;
   const all = id === "power";
@@ -45,5 +45,5 @@ export function readoutOf(model, id) {
   if (!unit) return `idle · rail ${rail.toFixed(2)} V · ${total.toFixed(2)} A`;
   if (all) return `all transmitting · rail ${rail.toFixed(2)} V · ${total.toFixed(2)} A`;
   const at = rail - drop(current[busy]);
-  return `${id === "gps" ? "gps on 3V3" : id === "sub" ? "cc1101 rx" : "tx"} · rail ${rail.toFixed(2)} V · board ${at.toFixed(2)} V · ${total.toFixed(2)} A`;
+  return `${id === "gps" ? "gps via sense" : id === "sub" ? "cc1101 rx" : "tx"} · rail ${rail.toFixed(2)} V · board ${at.toFixed(2)} V · ${total.toFixed(2)} A`;
 }
